@@ -2,20 +2,18 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, fonts } from '../theme';
 import type { Mode } from '../types';
 
-const OPTIONS: { mode: Mode; label: string; caption: string }[] = [
-  { mode: 'customer', label: 'Customer', caption: 'I want to hire' },
-  { mode: 'worker', label: 'Worker', caption: 'I want to work' },
+const OPTIONS: { mode: Mode; label: string; hint: string }[] = [
+  { mode: 'customer', label: 'Customer', hint: 'I want to hire' },
+  { mode: 'worker', label: 'Worker', hint: 'I want to work' },
 ];
 
 type Props = {
   mode: Mode;
   onChange: (mode: Mode) => void;
-  /** Show the small caption under each label. */
-  captions?: boolean;
 };
 
-/** Segmented Customer / Worker switch. */
-export function ModeSwitch({ mode, onChange, captions = true }: Props) {
+/** Compact segmented Customer / Worker switch. */
+export function ModeSwitch({ mode, onChange }: Props) {
   return (
     <View style={styles.track} accessibilityRole="radiogroup">
       {OPTIONS.map(o => {
@@ -24,18 +22,14 @@ export function ModeSwitch({ mode, onChange, captions = true }: Props) {
           <Pressable
             key={o.mode}
             onPress={() => onChange(o.mode)}
-            style={[
-              styles.option,
-              !captions && styles.compact,
-              active && styles.active,
-            ]}
+            style={[styles.option, active && styles.active]}
             accessibilityRole="radio"
             accessibilityState={{ selected: active }}
+            accessibilityLabel={`${o.label}, ${o.hint}`}
           >
             <Text style={[styles.label, active && styles.labelOn]}>
               {o.label}
             </Text>
-            {captions && <Text style={styles.caption}>{o.caption}</Text>}
           </Pressable>
         );
       })}
@@ -46,34 +40,27 @@ export function ModeSwitch({ mode, onChange, captions = true }: Props) {
 const styles = StyleSheet.create({
   track: {
     flexDirection: 'row',
-    padding: 4,
-    borderRadius: 18,
+    padding: 3,
+    borderRadius: 12,
     backgroundColor: colors.mint200,
   },
   option: {
     flex: 1,
     alignItems: 'center',
-    paddingVertical: 10,
-    borderRadius: 14,
-  },
-  compact: {
-    paddingVertical: 8,
+    paddingVertical: 6,
+    borderRadius: 9,
   },
   active: {
     backgroundColor: colors.white,
-    boxShadow: '0 4px 12px rgba(14, 94, 87, 0.12)',
+    boxShadow: '0 2px 6px rgba(14, 94, 87, 0.12)',
   },
   label: {
     fontFamily: fonts.semiBold,
-    fontSize: 15,
+    fontSize: 13,
+    lineHeight: 18,
     color: colors.textMuted,
   },
   labelOn: {
     color: colors.teal900,
-  },
-  caption: {
-    fontFamily: fonts.regular,
-    fontSize: 12,
-    color: colors.textMuted,
   },
 });

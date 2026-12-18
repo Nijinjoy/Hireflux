@@ -1,19 +1,68 @@
-import { ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { HomeHeader } from '../../components';
+import {
+  Avatar,
+  HomeHeader,
+  SearchBar,
+  StatusPill,
+  WorkerCard,
+} from '../../components';
 import { SKILLS } from '../../config';
+import { bookingService, isActive, workerService } from '../../services';
 import { colors, fonts } from '../../theme';
-import type { Mode, User } from '../../types';
+import type { Booking, User, Worker } from '../../types';
 
 type Props = {
   user: User;
-  onSwitchMode: (mode: Mode) => void;
-  onSignOut: () => void;
+  onSearch: () => void;
+  onOpenSkill: (skill: string) => void;
+  onSeeAllWorkers: () => void;
+  onOpenWorker: (id: string) => void;
+  onOpenBooking: (id: string) => void;
 };
 
-export function CustomerHomeScreen({ user, onSwitchMode, onSignOut }: Props) {
+export function CustomerHomeScreen({
+  user,
+  onSearch,
+  onOpenSkill,
+  onSeeAllWorkers,
+  onOpenWorker,
+  onOpenBooking,
+}: Props) {
+  const [top, setTop] = useState<Worker[]>([]);
+  const [active, setActive] = useState<Booking>();
+
+  useEffect(() => {
+    workerService
+      .list({ sort: 'rating' })
+      .then(list => setTop(list.slice(0, 6)));
+  }, []);
+
+  // Latest active booking, kept live for the status pill.
+  useEffect(() => {
+    let live = true;
+    const load = () =>
+      bookingService
+        .list(user.phone)
+        .then(list => live && setActive(list.find(isActive)));
+    load();
+    const t = setInterval(load, 3000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [user.phone]);
+
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top']}>
       <StatusBar barStyle="dark-content" />
       <ScrollView
         contentContainerStyle={styles.content}
@@ -24,29 +73,75 @@ export function CustomerHomeScreen({ user, onSwitchMode, onSignOut }: Props) {
           name={user.name}
           mode="customer"
           subtitle="What do you need help with today?"
-          onSwitchMode={onSwitchMode}
-          onSignOut={onSignOut}
         />
+
+        <View style={styles.search}>
+          <SearchBar
+            placeholder="Search for a service or worker"
+            onPress={onSearch}
+          />
+        </View>
+
+        {active && (
+          <Pressable
+            onPress={() => onOpenBooking(active.id)}
+            style={({ pressed }) => [styles.active, pressed && styles.pressed]}
+          >
+            <Avatar name={active.workerName} size={44} />
+            <View style={styles.activeInfo}>
+              <Text style={styles.activeTitle}>{active.workerName}</Text>
+              <Text style={styles.activeMeta}>
+                {active.skill} · {active.dayLabel}, {active.slot}
+              </Text>
+            </View>
+            <View style={styles.activeRight}>
+              <StatusPill status={active.status} />
+              <Text style={styles.track}>Track ›</Text>
+            </View>
+          </Pressable>
+        )}
 
         <Text style={styles.section}>Services</Text>
         <View style={styles.grid}>
           {SKILLS.map(skill => (
-            <View key={skill} style={styles.service}>
+            <Pressable
+              key={skill}
+              onPress={() => onOpenSkill(skill)}
+              style={({ pressed }) => [
+                styles.service,
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+            >
               <View style={styles.serviceIcon}>
                 <Text style={styles.serviceInitial}>{skill[0]}</Text>
               </View>
               <Text style={styles.serviceName}>{skill}</Text>
-            </View>
+            </Pressable>
           ))}
         </View>
 
-        <Text style={styles.section}>Your bookings</Text>
-        <View style={styles.empty}>
-          <Text style={styles.emptyTitle}>No bookings yet</Text>
-          <Text style={styles.emptyText}>
-            Pick a service above to book your first pro.
+        <View style={styles.sectionRow}>
+          <Text style={styles.section}>Top rated near you</Text>
+          <Text onPress={onSeeAllWorkers} style={styles.seeAll}>
+            See all
           </Text>
         </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.bleed}
+          contentContainerStyle={styles.topList}
+        >
+          {top.map(w => (
+            <WorkerCard
+              key={w.id}
+              worker={w}
+              compact
+              onPress={() => onOpenWorker(w.id)}
+            />
+          ))}
+        </ScrollView>
       </ScrollView>
     </SafeAreaView>
   );
@@ -62,12 +157,61 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 32,
   },
+  search: {
+    marginTop: 18,
+  },
+  pressed: {
+    opacity: 0.85,
+  },
+  active: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 16,
+    padding: 14,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: colors.mint200,
+    backgroundColor: colors.white,
+  },
+  activeInfo: {
+    flex: 1,
+  },
+  activeTitle: {
+    fontFamily: fonts.semiBold,
+    fontSize: 15,
+    color: colors.teal900,
+  },
+  activeMeta: {
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    color: colors.textMuted,
+  },
+  activeRight: {
+    alignItems: 'flex-end',
+    gap: 4,
+  },
+  track: {
+    fontFamily: fonts.semiBold,
+    fontSize: 12,
+    color: colors.green500,
+  },
   section: {
-    marginTop: 28,
+    marginTop: 26,
     marginBottom: 12,
     fontFamily: fonts.semiBold,
     fontSize: 17,
     color: colors.teal900,
+  },
+  sectionRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+  },
+  seeAll: {
+    fontFamily: fonts.semiBold,
+    fontSize: 13,
+    color: colors.green500,
   },
   grid: {
     flexDirection: 'row',
@@ -104,22 +248,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.teal900,
   },
-  empty: {
-    padding: 20,
-    borderRadius: 18,
-    alignItems: 'center',
-    backgroundColor: colors.mint100,
+  bleed: {
+    marginHorizontal: -24,
   },
-  emptyTitle: {
-    fontFamily: fonts.semiBold,
-    fontSize: 15,
-    color: colors.teal900,
-  },
-  emptyText: {
-    marginTop: 4,
-    textAlign: 'center',
-    fontFamily: fonts.regular,
-    fontSize: 13,
-    color: colors.textMuted,
+  topList: {
+    gap: 12,
+    paddingHorizontal: 24,
+    paddingBottom: 12,
   },
 });

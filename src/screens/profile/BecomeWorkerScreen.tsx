@@ -43,8 +43,8 @@ export function BecomeWorkerScreen({
 
         <Text style={styles.title}>Become a worker</Text>
         <Text style={styles.subtitle}>
-          Use the same account to earn with your skills. You can switch back to
-          Customer mode any time.
+          Your account is ready. Add your work details to start using Worker
+          mode with the same number.
         </Text>
 
         <Text style={styles.groupLabel}>Your skills</Text>

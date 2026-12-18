@@ -1,4 +1,4 @@
-import type { Mode, RegisterInput, User, WorkerProfile } from '../types';
+import type { RegisterInput, User, WorkerProfile } from '../types';
 
 /**
  * MOCK auth service. Keeps users in memory, keyed by phone number, so one
@@ -129,12 +129,5 @@ export const authService = {
       customer: { createdAt: now() },
       lastMode: 'customer',
     });
-  },
-
-  async setLastMode(phone: string, mode: Mode): Promise<void> {
-    const user = users.get(phone);
-    if (user) {
-      users.set(phone, { ...user, lastMode: mode });
-    }
   },
 };

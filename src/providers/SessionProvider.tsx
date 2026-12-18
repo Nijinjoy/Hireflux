@@ -1,14 +1,11 @@
 import { createContext, useContext, useMemo, useState } from 'react';
-import { authService } from '../services';
 import type { Mode, User } from '../types';
 
 type Session = {
   user: User | null;
+  /** Fixed for the whole session; sign out to use the other mode. */
   mode: Mode;
-  /** Sign in and open the given mode (defaults to the account's last mode). */
-  signIn: (user: User, mode?: Mode) => void;
-  /** Switch mode; the caller must make sure the profile for it exists. */
-  switchMode: (mode: Mode) => void;
+  signIn: (user: User, mode: Mode) => void;
   updateUser: (user: User) => void;
   signOut: () => void;
 };
@@ -24,16 +21,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       user,
       mode,
       signIn: (u, m) => {
-        const next = m ?? u.lastMode;
-        // Fall back to whichever profile exists.
-        setMode(u[next] ? next : u.customer ? 'customer' : 'worker');
-        setUser(u);
-      },
-      switchMode: m => {
         setMode(m);
-        if (user) {
-          authService.setLastMode(user.phone, m);
-        }
+        setUser(u);
       },
       updateUser: setUser,
       signOut: () => setUser(null),

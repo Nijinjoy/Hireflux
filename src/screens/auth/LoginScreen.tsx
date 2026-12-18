@@ -9,15 +9,21 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BackButton, PrimaryButton, TextField } from '../../components';
+import {
+  BackButton,
+  ModeSwitch,
+  PrimaryButton,
+  TextField,
+} from '../../components';
 import { colors, fonts } from '../../theme';
+import type { Mode } from '../../types';
 
 type Props = {
   loading?: boolean;
   error?: string;
   onBack?: () => void;
   onRegister?: () => void;
-  onSubmit?: (phone: string) => void;
+  onSubmit?: (phone: string, mode: Mode) => void;
 };
 
 const PHONE_RE = /^[6-9]\d{9}$/;
@@ -29,6 +35,7 @@ export function LoginScreen({
   onRegister,
   onSubmit,
 }: Props) {
+  const [mode, setMode] = useState<Mode>('customer');
   const [phone, setPhone] = useState('');
   const [touched, setTouched] = useState(false);
   const valid = PHONE_RE.test(phone);
@@ -45,9 +52,12 @@ export function LoginScreen({
 
           <Text style={styles.title}>Welcome back</Text>
           <Text style={styles.subtitle}>
-            Log in with your mobile number. One account works for both Customer
-            and Worker mode.
+            Choose how you want to use Hireflux, then log in with your mobile
+            number.
           </Text>
+
+          <Text style={styles.label}>Log in as</Text>
+          <ModeSwitch mode={mode} onChange={setMode} />
 
           <TextField
             label="Mobile number"
@@ -72,7 +82,7 @@ export function LoginScreen({
 
           <PrimaryButton
             title="Send OTP"
-            onPress={() => valid && onSubmit?.(phone)}
+            onPress={() => valid && onSubmit?.(phone, mode)}
             disabled={!valid}
             loading={loading}
           />
@@ -117,6 +127,13 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 22,
     color: colors.textMuted,
+  },
+  label: {
+    marginTop: 16,
+    marginBottom: 8,
+    fontFamily: fonts.medium,
+    fontSize: 14,
+    color: colors.teal900,
   },
   spacer: {
     flex: 1,

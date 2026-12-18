@@ -3,16 +3,16 @@ import { BackHandler } from 'react-native';
 import { useSession } from '../providers';
 import {
   BecomeWorkerScreen,
-  CustomerHomeScreen,
   LoginScreen,
   OtpScreen,
+  ProfileDetailsScreen,
   RegisterScreen,
   SplashScreen,
   WelcomeScreen,
-  WorkerHomeScreen,
 } from '../screens';
 import { authService, DEMO_OTP } from '../services';
-import type { Mode, RegisterInput } from '../types';
+import type { Mode, User } from '../types';
+import { MainTabs } from './MainTabs';
 
 const SPLASH_MS = 2200;
 
@@ -20,20 +20,24 @@ type Route =
   | { name: 'splash' }
   | { name: 'welcome' }
   | { name: 'login' }
-  | { name: 'register'; phone?: string }
+  | { name: 'register'; mode?: Mode }
   | {
       name: 'otp';
       phone: string;
+      /** Mode the user is logging in / registering as. */
+      mode: Mode;
       from: 'login' | 'register';
-      /** Set when coming from Register: create/extend the account after OTP. */
-      pending?: RegisterInput;
     }
-  | { name: 'home' }
-  | { name: 'becomeWorker' };
+  /** New number, already verified: collect name, email, worker details. */
+  | { name: 'details'; phone: string; mode: Mode; from: 'login' | 'register' }
+  /** Account exists but has no worker profile yet; not signed in until done. */
+  | { name: 'becomeWorker'; user: User }
+  | { name: 'home' };
 
 /**
- * Simple state-based navigation for the auth + mode flow. Swap for React
- * Navigation once there are more screens.
+ * Simple state-based navigation. The mode is chosen at Login / Register and
+ * stays fixed for the session: to use the other mode, sign out and log in
+ * again.
  */
 export function AppNavigator() {
   const session = useSession();
@@ -68,11 +72,13 @@ export function AppNavigator() {
     const back: Partial<Record<Route['name'], Route>> = {
       login: { name: 'welcome' },
       register: { name: 'welcome' },
-      becomeWorker: { name: 'home' },
+      becomeWorker: { name: 'login' },
     };
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       const target =
-        route.name === 'otp' ? { name: route.from } : back[route.name];
+        route.name === 'otp' || route.name === 'details'
+          ? { name: route.from }
+          : back[route.name];
       if (target) {
         go(target as Route);
         return true;
@@ -82,26 +88,25 @@ export function AppNavigator() {
     return () => sub.remove();
   }, [route]);
 
-  const switchMode = (mode: Mode) => {
-    const user = session.user;
-    if (!user || mode === session.mode) {
-      return;
-    }
-    if (mode === 'worker' && !user.worker) {
-      go({ name: 'becomeWorker' });
-    } else if (mode === 'customer' && !user.customer) {
-      run(async () => {
-        session.updateUser(await authService.addCustomerProfile(user.phone));
-        session.switchMode('customer');
-      });
+  const enter = (user: User, mode: Mode) => {
+    session.signIn(user, mode);
+    go({ name: 'home' });
+  };
+
+  /** Existing account logging in as `mode`. */
+  const logInAs = async (user: User, mode: Mode) => {
+    if (user[mode]) {
+      enter(user, mode);
+    } else if (mode === 'worker') {
+      go({ name: 'becomeWorker', user });
     } else {
-      session.switchMode(mode);
+      enter(await authService.addCustomerProfile(user.phone), 'customer');
     }
   };
 
   const signOut = () => {
     session.signOut();
-    go({ name: 'welcome' });
+    go({ name: 'login' });
   };
 
   switch (route.name) {
@@ -123,10 +128,10 @@ export function AppNavigator() {
           error={error}
           onBack={() => go({ name: 'welcome' })}
           onRegister={() => go({ name: 'register' })}
-          onSubmit={phone =>
+          onSubmit={(phone, mode) =>
             run(async () => {
               await authService.sendOtp(phone);
-              go({ name: 'otp', phone, from: 'login' });
+              go({ name: 'otp', phone, mode, from: 'login' });
             })
           }
         />
@@ -135,21 +140,16 @@ export function AppNavigator() {
     case 'register':
       return (
         <RegisterScreen
-          key={route.phone ?? 'new'}
-          initialPhone={route.phone}
+          key={route.mode ?? 'new'}
+          initialMode={route.mode}
           loading={busy}
           error={error}
           onBack={() => go({ name: 'welcome' })}
           onLogin={() => go({ name: 'login' })}
-          onSubmit={form =>
+          onSubmit={(phone, mode) =>
             run(async () => {
-              await authService.sendOtp(form.phone);
-              go({
-                name: 'otp',
-                phone: form.phone,
-                from: 'register',
-                pending: form,
-              });
+              await authService.sendOtp(phone);
+              go({ name: 'otp', phone, mode, from: 'register' });
             })
           }
         />
@@ -167,19 +167,44 @@ export function AppNavigator() {
           onVerify={code =>
             run(async () => {
               const existing = await authService.verifyOtp(route.phone, code);
-              if (route.pending) {
-                // Register: create the account, or add this profile to the
-                // existing account with the same number.
-                const user = await authService.register(route.pending);
-                session.signIn(user, route.pending.mode);
-                go({ name: 'home' });
-              } else if (existing) {
-                session.signIn(existing);
-                go({ name: 'home' });
+              if (existing) {
+                // Number already has an account (from Login or Register).
+                await logInAs(existing, route.mode);
               } else {
-                // New number from Login: finish sign-up.
-                go({ name: 'register', phone: route.phone });
+                // New number: collect the profile details next.
+                go({
+                  name: 'details',
+                  phone: route.phone,
+                  mode: route.mode,
+                  from: route.from,
+                });
               }
+            })
+          }
+        />
+      );
+
+    case 'details':
+      return (
+        <ProfileDetailsScreen
+          mode={route.mode}
+          loading={busy}
+          error={error}
+          onBack={() =>
+            go(
+              route.from === 'register'
+                ? { name: 'register', mode: route.mode }
+                : { name: 'login' },
+            )
+          }
+          onSubmit={details =>
+            run(async () => {
+              const user = await authService.register({
+                ...details,
+                phone: route.phone,
+                mode: route.mode,
+              });
+              enter(user, route.mode);
             })
           }
         />
@@ -190,18 +215,14 @@ export function AppNavigator() {
         <BecomeWorkerScreen
           loading={busy}
           error={error}
-          onBack={() => go({ name: 'home' })}
+          onBack={() => go({ name: 'login' })}
           onSubmit={profile =>
             run(async () => {
-              const user = session.user;
-              if (!user) {
-                return;
-              }
-              session.updateUser(
-                await authService.addWorkerProfile(user.phone, profile),
+              const user = await authService.addWorkerProfile(
+                route.user.phone,
+                profile,
               );
-              session.switchMode('worker');
-              go({ name: 'home' });
+              enter(user, 'worker');
             })
           }
         />
@@ -217,19 +238,7 @@ export function AppNavigator() {
           />
         );
       }
-      return session.mode === 'worker' ? (
-        <WorkerHomeScreen
-          user={user}
-          onSwitchMode={switchMode}
-          onSignOut={signOut}
-        />
-      ) : (
-        <CustomerHomeScreen
-          user={user}
-          onSwitchMode={switchMode}
-          onSignOut={signOut}
-        />
-      );
+      return <MainTabs user={user} mode={session.mode} onSignOut={signOut} />;
     }
   }
 }

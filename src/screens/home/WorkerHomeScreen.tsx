@@ -10,26 +10,23 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { HomeHeader } from '../../components';
 import { colors, fonts } from '../../theme';
-import type { Mode, User } from '../../types';
+import type { User } from '../../types';
 
 type Props = {
   user: User;
-  onSwitchMode: (mode: Mode) => void;
-  onSignOut: () => void;
 };
 
 const STATS = [
   { label: 'Jobs done', value: '0' },
   { label: 'Earnings', value: '₹0' },
-  { label: 'Rating', value: '–' },
 ];
 
-export function WorkerHomeScreen({ user, onSwitchMode, onSignOut }: Props) {
+export function WorkerHomeScreen({ user }: Props) {
   const [online, setOnline] = useState(false);
   const worker = user.worker;
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top']}>
       <StatusBar barStyle="dark-content" />
       <ScrollView
         contentContainerStyle={styles.content}
@@ -40,19 +37,7 @@ export function WorkerHomeScreen({ user, onSwitchMode, onSignOut }: Props) {
           name={user.name}
           mode="worker"
           subtitle="Ready to take jobs near you?"
-          onSwitchMode={onSwitchMode}
-          onSignOut={onSignOut}
         />
-
-        {worker && !worker.verified && (
-          <View style={styles.banner}>
-            <Text style={styles.bannerTitle}>Verification pending</Text>
-            <Text style={styles.bannerText}>
-              Add your ID proof so customers can book you. We'll review it
-              within 24 hours.
-            </Text>
-          </View>
-        )}
 
         <View style={[styles.card, styles.availability]}>
           <View style={styles.availabilityText}>
@@ -117,24 +102,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingTop: 8,
     paddingBottom: 32,
-  },
-  banner: {
-    marginTop: 20,
-    padding: 14,
-    borderRadius: 16,
-    backgroundColor: '#FFF4DC',
-  },
-  bannerTitle: {
-    fontFamily: fonts.semiBold,
-    fontSize: 14,
-    color: '#7A5200',
-  },
-  bannerText: {
-    marginTop: 2,
-    fontFamily: fonts.regular,
-    fontSize: 13,
-    lineHeight: 19,
-    color: '#7A5200',
   },
   card: {
     padding: 16,

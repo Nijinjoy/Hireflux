@@ -12,25 +12,21 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   BackButton,
-  Chip,
-  ChipGroup,
   ModeSwitch,
   PrimaryButton,
   TextField,
 } from '../../components';
-import { EXPERIENCE, SKILLS } from '../../config';
 import { colors, fonts } from '../../theme';
-import type { Mode, RegisterInput } from '../../types';
+import type { Mode } from '../../types';
 
 type Props = {
   initialMode?: Mode;
-  /** Pre-filled when coming from Login with a new number. */
-  initialPhone?: string;
   loading?: boolean;
   error?: string;
   onBack?: () => void;
   onLogin?: () => void;
-  onSubmit?: (form: RegisterInput) => void;
+  /** Phone-first sign-up: details are collected after OTP. */
+  onSubmit?: (phone: string, mode: Mode) => void;
 };
 
 const COPY: Record<Mode, { title: string; subtitle: string }> = {
@@ -45,11 +41,9 @@ const COPY: Record<Mode, { title: string; subtitle: string }> = {
 };
 
 const PHONE_RE = /^[6-9]\d{9}$/;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function RegisterScreen({
   initialMode = 'customer',
-  initialPhone = '',
   loading,
   error,
   onBack,
@@ -57,47 +51,12 @@ export function RegisterScreen({
   onSubmit,
 }: Props) {
   const [mode, setMode] = useState<Mode>(initialMode);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState(initialPhone);
-  const [email, setEmail] = useState('');
-  const [skills, setSkills] = useState<string[]>([]);
-  const [experience, setExperience] = useState<string>();
+  const [phone, setPhone] = useState('');
   const [agreed, setAgreed] = useState(false);
-  const [touched, setTouched] = useState({ phone: false, email: false });
+  const [touched, setTouched] = useState(false);
 
-  const phoneError =
-    touched.phone && phone.length > 0 && !PHONE_RE.test(phone)
-      ? 'Enter a valid 10-digit mobile number'
-      : undefined;
-  const emailError =
-    touched.email && email.length > 0 && !EMAIL_RE.test(email)
-      ? 'Enter a valid email address'
-      : undefined;
-
-  const canSubmit =
-    name.trim().length >= 2 &&
-    PHONE_RE.test(phone) &&
-    (email.length === 0 || EMAIL_RE.test(email)) &&
-    (mode === 'customer' || (skills.length > 0 && !!experience)) &&
-    agreed;
-
-  const toggleSkill = (skill: string) =>
-    setSkills(list =>
-      list.includes(skill) ? list.filter(s => s !== skill) : [...list, skill],
-    );
-
-  const submit = () => {
-    if (canSubmit) {
-      onSubmit?.({
-        mode,
-        name: name.trim(),
-        phone,
-        email: email.trim(),
-        skills: mode === 'worker' ? skills : [],
-        experience: mode === 'worker' ? experience : undefined,
-      });
-    }
-  };
+  const valid = PHONE_RE.test(phone);
+  const canSubmit = valid && agreed;
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -114,78 +73,30 @@ export function RegisterScreen({
         >
           <BackButton onPress={onBack} />
 
-          <View style={styles.switch}>
-            <ModeSwitch mode={mode} onChange={setMode} />
-          </View>
-
           <Text style={styles.title}>{COPY[mode].title}</Text>
           <Text style={styles.subtitle}>{COPY[mode].subtitle}</Text>
 
-          <TextField
-            label="Full name"
-            value={name}
-            onChangeText={setName}
-            placeholder="Enter your name"
-            autoCapitalize="words"
-            autoComplete="name"
-            textContentType="name"
-          />
+          <View style={styles.switch}>
+            <ModeSwitch mode={mode} onChange={setMode} />
+          </View>
 
           <TextField
             label="Mobile number"
             prefix="+91"
             value={phone}
             onChangeText={t => setPhone(t.replace(/\D/g, '').slice(0, 10))}
-            onBlur={() => setTouched(s => ({ ...s, phone: true }))}
+            onBlur={() => setTouched(true)}
             placeholder="98765 43210"
             keyboardType="number-pad"
             autoComplete="tel"
             textContentType="telephoneNumber"
             maxLength={10}
-            error={phoneError}
+            error={
+              touched && phone.length > 0 && !valid
+                ? 'Enter a valid 10-digit mobile number'
+                : error
+            }
           />
-
-          <TextField
-            label="Email"
-            optional
-            value={email}
-            onChangeText={setEmail}
-            onBlur={() => setTouched(s => ({ ...s, email: true }))}
-            placeholder="you@example.com"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoComplete="email"
-            textContentType="emailAddress"
-            error={emailError}
-          />
-
-          {mode === 'worker' && (
-            <>
-              <Text style={styles.groupLabel}>Your skills</Text>
-              <ChipGroup>
-                {SKILLS.map(skill => (
-                  <Chip
-                    key={skill}
-                    label={skill}
-                    selected={skills.includes(skill)}
-                    onPress={() => toggleSkill(skill)}
-                  />
-                ))}
-              </ChipGroup>
-
-              <Text style={styles.groupLabel}>Experience</Text>
-              <ChipGroup>
-                {EXPERIENCE.map(exp => (
-                  <Chip
-                    key={exp}
-                    label={exp}
-                    selected={experience === exp}
-                    onPress={() => setExperience(exp)}
-                  />
-                ))}
-              </ChipGroup>
-            </>
-          )}
 
           <Pressable
             onPress={() => setAgreed(a => !a)}
@@ -204,16 +115,12 @@ export function RegisterScreen({
 
           <View style={styles.spacer} />
 
-          {!!error && <Text style={styles.error}>{error}</Text>}
           <PrimaryButton
-            title="Continue"
-            onPress={submit}
+            title="Send OTP"
+            onPress={() => canSubmit && onSubmit?.(phone, mode)}
             disabled={!canSubmit}
             loading={loading}
           />
-          <Text style={styles.hint}>
-            We'll send a one-time code to verify your number.
-          </Text>
 
           <Pressable onPress={onLogin} style={styles.secondary} hitSlop={8}>
             <Text style={styles.secondaryText}>
@@ -259,13 +166,6 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     color: colors.textMuted,
   },
-  groupLabel: {
-    marginTop: 18,
-    marginBottom: 8,
-    fontFamily: fonts.medium,
-    fontSize: 14,
-    color: colors.teal900,
-  },
   terms: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -310,20 +210,6 @@ const styles = StyleSheet.create({
   spacer: {
     flex: 1,
     minHeight: 28,
-  },
-  error: {
-    marginBottom: 10,
-    textAlign: 'center',
-    fontFamily: fonts.regular,
-    fontSize: 13,
-    color: colors.danger,
-  },
-  hint: {
-    marginTop: 10,
-    textAlign: 'center',
-    fontFamily: fonts.regular,
-    fontSize: 12,
-    color: colors.textMuted,
   },
   secondary: {
     alignItems: 'center',
